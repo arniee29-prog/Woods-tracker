@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Woods Tracker — Offline Field GPS</title>
+<style>
+  :root {
+    --bg: #0f1410;
+    --surface: #18211a;
+    --surface-hover: #212e24;
+    --border: #2c3d30;
+    --text: #e8efe9;
+    --text-muted: #93a697;
+    --accent: #4ade80;
+    --accent-dim: rgba(74, 222, 128, 0.15);
+    --warn: #facc15;
+    --danger: #f87171;
+    --trail: #38bdf8;
+    --backtrack: #fb923c;
+    --boundary: #a855f7;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  body.red-light {
+    --bg: #0a0000;
+    --surface: #160202;
+    --surface-hover: #240404;
+    --border: #420808;
+    --text: #ff4d4d;
+    --text-muted: #a62626;
+    --accent: #ff2a2a;
+    --accent-dim: rgba(255, 42, 42, 0.2);
+    --warn: #ff6b6b;
+    --danger: #ff0000;
+    --trail: #ff5555;
+    --backtrack: #ff9999;
+    --boundary: #cc0000;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.4;
+    padding: 12px;
+    max-width: 680px;
+    margin: 0 auto;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+  h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; }
+  .subtitle { font-size: 0.75rem; color: var(--text-muted); }
+
+  .mode-btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+  }
+  .stat-label { font-size: 0.68rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em; }
+  .stat-value { font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+  .status-bar {
+    background: var(--surface);
+    border-left: 4px solid var(--accent);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-bar.warn { border-left-color: var(--warn); }
+  .status-bar.error { border-left-color: var(--danger); }
+
+  .canvas-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 320px;
+    touch-action: none;
+  }
+  .canvas-overlay {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .map-ctrl {
+    background: rgba(15, 20, 16, 0.85);
+    color: var(--text);
+    border: 1px solid var(--border);
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .legend {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    background: rgba(15, 20, 16, 0.85);
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    display: flex;
+    gap: 10px;
+  }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  button.btn {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 13px 10px;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button.btn:active { background: var(--surface-hover); }
+  button.btn.primary { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  button.btn.active-toggle { background: var(--backtrack); color: #000; border-color: var(--backtrack); }
+  button.btn.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .section-title {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .wp-types {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .wp-chip {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 6px;
+    border-radius: 7px;
+    font-size: 0.82rem;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .wp-chip.selected {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .wp-note-row {
+    display: flex;
+    gap: 8px;
+  }
+  input[type="text"] {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px;
+    border-radius: 7px;
+    font-size: 0.9rem;
+  }
+
+  .io-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .file-label {
+    background: var(--bg);
+    border: 1px dashed var(--border);
+    color: var(--text);
+    padding: 10px 6px;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.85rem;
+  }
+  .list-item:last-child { border-bottom: none; }
+  .item-meta { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); }
+  .mini-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 5px;
+    font-size: 0.75rem;
+    cursor: pointer;
+    margin-left: 4px;
+  }
+
+  .notes {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+    padding: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Woods Tracker</h1>
+    <div class="subtitle">Offline GPS • Compass • Waypoints • WMA Overlay</div>
+  </div>
+  <button id="btnRedLight" class="mode-btn" title="Preserve night vision">Red-Light Mode</button>
+</header>
+
+<div class="telemetry-grid">
+  <div class="stat-card">
+    <div class="stat-label">Points</div>
+    <div id="statPoints" class="stat-value">0</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Distance</div>
+    <div id="statDist" class="stat-value">0.00 mi</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">GPS Acc</div>
+    <div id="statAcc" class="stat-value">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Heading</div>
+    <div id="statHeading" class="stat-value">—</div>
+  </div>
+</div>
+
+<div id="statusBar" class="status-bar">
+  <span id="statusText">Ready. Start a track outdoors with location permission enabled.</span>
+</div>
+
+<div class="canvas-wrap">
+  <canvas id="plotCanvas"></canvas>
+  <div class="canvas-overlay">
+    <button id="btnZoomIn" class="map-ctrl" title="Zoom In">+</button>
+    <button id="btnZoomOut" class="map-ctrl" title="Zoom Out">−</button>
+    <button id="btnRecenter" class="map-ctrl" title="Recenter on GPS">◎</button>
+  </div>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--trail)"></i>Trail</span>
+    <span><i class="dot" style="background:var(--backtrack)"></i>Backtrack</span>
+    <span><i class="dot" style="background:var(--boundary)"></i>WMA Boundary</span>
+  </div>
+</div>
+
+<div class="controls">
+  <button id="btnStart" class="btn primary">Start Tracking</button>
+  <button id="btnStop" class="btn" disabled>Stop Tracking</button>
+  <button id="btnBacktrack" class="btn">Backtrack: OFF</button>
+  <button id="btnOpenMaps" class="btn">Open in Maps</button>
+  <button id="btnSaveTrack" class="btn">Save Track</button>
+  <button id="btnClear" class="btn danger">Clear Current</button>
+</div>
+
+<div class="section">
+  <div class="section-title"><span>Mark Waypoint</span><span id="coordReadout" class="item-meta">No GPS fix</span></div>
+  <div class="wp-types" id="wpTypes">
+    <div class="wp-chip selected" data-type="Deer sighting">🦌 Deer</div>
+    <div class="wp-chip" data-type="Stand">🪜 Stand</div>
+    <div class="wp-chip" data-type="Tracks">🐾 Tracks</div>
+    <div class="wp-chip" data-type="Creek">💧 Creek</div>
+    <div class="wp-chip" data-type="Power line">⚡ Power line</div>
+    <div class="wp-chip" data-type="Other">📍 Other</div>
+  </div>
+  <div class="wp-note-row">
+    <input type="text" id="wpNote" placeholder="Optional note (e.g., white oak ridge, scrape)">
+    <button id="btnMark" class="btn primary" style="padding: 10px 16px;">Mark</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title"><span>Export & Boundary Overlays</span></div>
+  <div class="io-row">
+    <button id="btnExportGPX" class="btn" style="font-size:0.8rem; padding:10px 4px;">Export GPX</button>
+    <button id="btnExportGeoJSON" class="btn" style="font-size:0.8rem; padding:10px 4px;">Export GeoJSON</button>
+    <label class="file-label">
+      Load WMA GeoJSON
+      <input type="file" id="importBoundary" accept=".json,.geojson" style="display:none;">
+    </label>
+  </div>
+  <div id="boundaryInfo" class="item-meta" style="margin-top:8px;">No WMA boundary loaded. Import a .geojson polygon file to plot boundaries offline.</div>
+</div>
+
+<div class="section">
+  <div class="section-title"><span>Saved Waypoints</span><span id="wpCount" class="item-meta">0</span></div>
+  <div id="wpList"><div class="item-meta">No waypoints marked yet.</div></div>
+</div>
+
+<div class="section">
+  <div class="section-title"><span>Saved Tracks</span><span id="trackCount" class="item-meta">0</span></div>
+  <div id="trackList"><div class="item-meta">No saved tracks yet.</div></div>
+</div>
+
+<div class="notes">
+  <strong>Field Tips:</strong> Data is stored locally in this browser. Export GPX/GeoJSON files regularly for backup or viewing in offline mapping apps. Keep location permission enabled for this page; dense tree canopy may reduce GPS accuracy.
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'woods_tracker_v2_state';
+  const MAX_ACCURACY_METERS = 65; // Filter severe GPS canopy jumps
+  const MIN_MOVE_METERS = 3;      // Filter stationary jitter
+
+  let state = {
+    points: [],
+    waypoints: [],
+    savedTracks: [],
+    boundaryGeoJSON: null,
+    boundaryName: ''
+  };
+
+  let watchId = null;
+  let wakeLock = null;
+  let currentPos = null;
+  let deviceHeading = null;
+  let selectedWpType = 'Deer sighting';
+  let backtrackActive = false;
+  let zoom = 1.0;
+  let panOffset = { x: 0, y: 0 };
+  let isDragging = false;
+  let dragStart = { x: 0, y: 0 };
+
+  // DOM Elements
+  const el = {
+    statPoints: document.getElementById('statPoints'),
+    statDist: document.getElementById('statDist'),
+    statAcc: document.getElementById('statAcc'),
+    statHeading: document.getElementById('statHeading'),
+    statusBar: document.getElementById('statusBar'),
+    statusText: document.getElementById('statusText'),
+    coordReadout: document.getElementById('coordReadout'),
+    canvas: document.getElementById('plotCanvas'),
+    btnStart: document.getElementById('btnStart'),
+    btnStop: document.getElementById('btnStop'),
+    btnBacktrack: document.getElementById('btnBacktrack'),
+    btnOpenMaps: document.getElementById('btnOpenMaps'),
+    btnSaveTrack: document.getElementById('btnSaveTrack'),
+    btnClear: document.getElementById('btnClear'),
+    btnMark: document.getElementById('btnMark'),
+    wpNote: document.getElementById('wpNote'),
+    wpList: document.getElementById('wpList'),
+    wpCount: document.getElementById('wpCount'),
+    trackList: document.getElementById('trackList'),
+    trackCount: document.getElementById('trackCount'),
+    boundaryInfo: document.getElementById('boundaryInfo')
+  };
+
+  const ctx = el.canvas.getContext('2d');
+
+  // --- Persistence ---
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        state = { ...state, ...parsed };
+        if (state.boundaryName) {
+          el.boundaryInfo.textContent = `Loaded boundary: ${state.boundaryName}`;
+        }
+      }
+    } catch (e) {
+      console.warn('Could not load saved state:', e);
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      setStatus('Storage full — export tracks to avoid data loss.', 'warn');
+    }
+  }
+
+  // --- Math & Geo Utilities ---
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function calcBearing(lat1, lon1, lat2, lon2) {
+    const toRad = d => d * Math.PI / 180;
+    const toDeg = r => r * 180 / Math.PI;
+    const dLon = toRad(lon2 - lon1);
+    const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+              Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function degToCompass(deg) {
+    if (deg === null || isNaN(deg)) return '—';
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    return `${Math.round(deg)}° ${dirs[Math.round(deg / 45) % 8]}`;
+  }
+
+  function totalDistanceMiles(pts) {
+    let meters = 0;
+    for (let i = 1; i < pts.length; i++) {
+      meters += haversineMeters(pts[i-1].lat, pts[i-1].lon, pts[i].lat, pts[i].lon);
+    }
+    return meters / 1609.344;
+  }
+
+  function setStatus(msg, level = 'normal') {
+    el.statusText.textContent = msg;
+    el.statusBar.className = 'status-bar' + (level !== 'normal' ? ` ${level}` : '');
+  }
+
+  // --- Wake Lock & Compass ---
+  async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) { /* Ignore if battery saver blocks */ }
+    }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+  }
+
+  function initCompass() {
+    const handler = e => {
+      let heading = null;
+      if (typeof e.webkitCompassHeading === 'number') {
+        heading = e.webkitCompassHeading;
+      } else if (e.alpha !== null) {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null) {
+        deviceHeading = heading;
+        el.statHeading.textContent = degToCompass(heading);
+        drawPlot();
+      }
+    };
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(res => {
+        if (res === 'granted') window.addEventListener('deviceorientation', handler, true);
+      }).catch(() => {});
+    } else {
+      window.addEventListener('deviceorientationabsolute', handler, true);
+      window.addEventListener('deviceorientation', handler, true);
+    }
+  }
+
+  // --- GPS Tracking ---
+  function startTracking() {
+    if (!navigator.geolocation) {
+      setStatus('Geolocation is not supported by this browser.', 'error');
+      return;
+    }
+    initCompass();
+    requestWakeLock();
+    setStatus('Acquiring GPS satellites...', 'normal');
+    el.btnStart.disabled = true;
+    el.btnStop.disabled = false;
+
+    watchId = navigator.geolocation.watchPosition(
+      pos => {
+        const { latitude: lat, longitude: lon, accuracy, heading } = pos.coords;
+        currentPos = { lat, lon, accuracy, time: pos.timestamp };
+        el.statAcc.textContent = `±${Math.round(accuracy * 3.28084)} ft`;
+        el.coordReadout.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
+        if (deviceHeading === null && typeof heading === 'number' && !isNaN(heading)) {
+          el.statHeading.textContent = degToCompass(heading);
+        }
+
+        if (accuracy > MAX_ACCURACY_METERS) {
+          setStatus(`Weak GPS signal (±${Math.round(accuracy)}m) — waiting for clearer fix.`, 'warn');
+          drawPlot();
+          return;
+        }
+
+        const lastPt = state.points[state.points.length - 1];
+        if (!lastPt || haversineMeters(lastPt.lat, lastPt.lon, lat, lon) >= MIN_MOVE_METERS) {
+          state.points.push({ lat, lon, acc: Math.round(accuracy), time: Date.now() });
+          saveState();
+          updateMetrics();
+        }
+
+        if (backtrackActive && state.points.length > 0) {
+          const origin = state.points[0];
+          const distBack = haversineMeters(lat, lon, origin.lat, origin.lon);
+          const bearing = calcBearing(lat, lon, origin.lat, origin.lon);
+          setStatus(`Backtrack to Start: ${(distBack / 1609.344).toFixed(2)} mi • Bearing ${degToCompass(bearing)}`, 'warn');
+        } else {
+          setStatus('Tracking active. Screen wake-lock engaged.', 'normal');
+        }
+        drawPlot();
+      },
+      err => {
+        const msgs = {
+          1: 'Location permission denied. Enable location in browser site settings and reload.',
+          2: 'GPS position unavailable. Move away from dense cover or metal structures.',
+          3: 'GPS fix timed out. Retrying...'
+        };
+        setStatus(msgs[err.code] || `GPS error: ${err.message}`, 'error');
+      },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+    );
+  }
+
+  function stopTracking() {
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    releaseWakeLock();
+    el.btnStart.disabled = false;
+    el.btnStop.disabled = true;
+    setStatus('Tracking paused.', 'normal');
+  }
+
+  // --- Waypoints & Tracks ---
+  function markWaypoint() {
+    const target = currentPos || state.points[state.points.length - 1];
+    if (!target) {
+      setStatus('No GPS position yet. Start tracking first to get a fix.', 'warn');
+      return;
+    }
+    const wp = {
+      id: Date.now(),
+      type: selectedWpType,
+      note: el.wpNote.value.trim(),
+      lat: target.lat,
+      lon: target.lon,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+    state.waypoints.unshift(wp);
+    el.wpNote.value = '';
+    saveState();
+    renderLists();
+    drawPlot();
+    setStatus(`Marked "${wp.type}" at ${wp.lat.toFixed(5)}, ${wp.lon.toFixed(5)}`);
+  }
+
+  function saveCurrentTrack() {
+    if (state.points.length < 2) {
+      setStatus('Record at least 2 points before saving a track.', 'warn');
+      return;
+    }
+    const name = prompt('Track name:', `Hunt ${new Date().toLocaleDateString()}`);
+    if (!name) return;
+    state.savedTracks.unshift({
+      id: Date.now(),
+      name: name.trim(),
+      date: new Date().toLocaleString(),
+      distanceMi: totalDistanceMiles(state.points).toFixed(2),
+      points: [...state.points],
+      waypoints: [...state.waypoints]
+    });
+    saveState();
+    renderLists();
+    setStatus(`Saved track "${name}".`);
+  }
+
+  function clearCurrent() {
+    if (!confirm('Clear current active trail and waypoints? (Saved tracks will remain)')) return;
+    state.points = [];
+    state.waypoints = [];
+    panOffset = { x: 0, y: 0 };
+    saveState();
+    updateMetrics();
+    renderLists();
+    drawPlot();
+    setStatus('Current trail cleared.');
+  }
+
+  // --- Export & Import ---
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportGPX() {
+    if (state.points.length === 0 && state.waypoints.length === 0) {
+      setStatus('Nothing to export yet.', 'warn');
+      return;
+    }
+    const wpts = state.waypoints.map(w =>
+      `  <wpt lat="${w.lat}" lon="${w.lon}"><name>${escapeXml(w.type)}</name><desc>${escapeXml(w.note)}</desc></wpt>`
+    ).join('
+');
+    const trkpts = state.points.map(p =>
+      `      <trkpt lat="${p.lat}" lon="${p.lon}"><time>${new Date(p.time).toISOString()}</time></trkpt>`
+    ).join('
+');
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Woods Tracker" xmlns="http://www.topografix.com/GPX/1/1">
+${wpts}
+  <trk><name>Woods Tracker Trail</name><trkseg>
+${trkpts}
+  </trkseg></trk>
+</gpx>`;
+    downloadFile(`woods-tracker-${Date.now()}.gpx`, gpx, 'application/gpx+xml');
+    setStatus('Exported GPX file.');
+  }
+
+  function exportGeoJSON() {
+    if (state.points.length === 0 && state.waypoints.length === 0) {
+      setStatus('Nothing to export yet.', 'warn');
+      return;
+    }
+    const features = [];
+    if (state.points.length > 1) {
+      features.push({
+        type: 'Feature',
+        properties: { name: 'Recorded Trail', distance_mi: totalDistanceMiles(state.points).toFixed(2) },
+        geometry: { type: 'LineString', coordinates: state.points.map(p => [p.lon, p.lat]) }
+      });
+    }
+    state.waypoints.forEach(w => {
+      features.push({
+        type: 'Feature',
+        properties: { type: w.type, note: w.note, time: w.time },
+        geometry: { type: 'Point', coordinates: [w.lon, w.lat] }
+      });
+    });
+    const fc = { type: 'FeatureCollection', features };
+    downloadFile(`woods-tracker-${Date.now()}.geojson`, JSON.stringify(fc, null, 2), 'application/geo+json');
+    setStatus('Exported GeoJSON file.');
+  }
+
+  function escapeXml(str) {
+    return (str || '').replace(/[<>&'"]/g, c => ({ '<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;' }[c]));
+  }
+
+  document.getElementById('importBoundary').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const json = JSON.parse(ev.target.result);
+        state.boundaryGeoJSON = json;
+        state.boundaryName = file.name;
+        el.boundaryInfo.textContent = `Loaded boundary: ${file.name}`;
+        saveState();
+        drawPlot();
+        setStatus(`Imported boundary overlay: ${file.name}`);
+      } catch (err) {
+        setStatus('Invalid GeoJSON file.', 'error');
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  // --- Offline Plotting Grid Renderer ---
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = el.canvas.getBoundingClientRect();
+    el.canvas.width = rect.width * dpr;
+    el.canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawPlot();
+  }
+
+  function drawPlot() {
+    const w = el.canvas.getBoundingClientRect().width;
+    const h = el.canvas.getBoundingClientRect().height;
+    const styles = getComputedStyle(document.body);
+    const colBorder = styles.getPropertyValue('--border').trim();
+    const colTrail = styles.getPropertyValue('--trail').trim();
+    const colBack = styles.getPropertyValue('--backtrack').trim();
+    const colAccent = styles.getPropertyValue('--accent').trim();
+    const colBoundary = styles.getPropertyValue('--boundary').trim();
+    const colText = styles.getPropertyValue('--text').trim();
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Draw background grid
+    ctx.strokeStyle = colBorder;
+    ctx.lineWidth = 1;
+    const step = 32;
+    for (let x = (w / 2 + panOffset.x) % step; x < w; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+    for (let y = (h / 2 + panOffset.y) % step; y < h; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+
+    // Determine center anchor
+    const anchor = currentPos || state.points[state.points.length - 1] || state.waypoints[0];
+    if (!anchor) {
+      ctx.fillStyle = styles.getPropertyValue('--text-muted').trim();
+      ctx.font = '13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Waiting for GPS fix to plot coordinates...', w / 2, h / 2);
+      drawCompassRose(w, h, colAccent, colText);
+      return;
+    }
+
+    // Projection: 1 degree lat ~ 111,320m; base scale = 1.5 pixels per meter * zoom
+    const pxPerMeter = 1.5 * zoom;
+    const cosLat = Math.cos(anchor.lat * Math.PI / 180);
+    const toXY = (lat, lon) => {
+      const dx = (lon - anchor.lon) * 111320 * cosLat * pxPerMeter;
+      const dy = -(lat - anchor.lat) * 111320 * pxPerMeter;
+      return { x: w / 2 + dx + panOffset.x, y: h / 2 + dy + panOffset.y };
+    };
+
+    // Draw WMA Boundary GeoJSON if loaded
+    if (state.boundaryGeoJSON) {
+      ctx.strokeStyle = colBoundary;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      const drawRing = ring => {
+        ctx.beginPath();
+        ring.forEach((coord, i) => {
+          const pt = toXY(coord[1], coord[0]);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+      };
+      const features = state.boundaryGeoJSON.features || [state.boundaryGeoJSON];
+      features.forEach(f => {
+        const g = f.geometry || f;
+        if (!g || !g.coordinates) return;
+        if (g.type === 'Polygon') g.coordinates.forEach(drawRing);
+        if (g.type === 'MultiPolygon') g.coordinates.forEach(poly => poly.forEach(drawRing));
+        if (g.type === 'LineString') drawRing(g.coordinates);
+      });
+      ctx.setLineDash([]);
+    }
+
+    // Draw Trail
+    if (state.points.length > 0) {
+      ctx.strokeStyle = backtrackActive ? colBack : colTrail;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      state.points.forEach((p, idx) => {
+        const pt = toXY(p.lat, p.lon);
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.stroke();
+
+      // Start marker
+      const startPt = toXY(state.points[0].lat, state.points[0].lon);
+      ctx.fillStyle = colBack;
+      ctx.beginPath(); ctx.arc(startPt.x, startPt.y, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Draw Backtrack direct vector
+    if (backtrackActive && currentPos && state.points.length > 0) {
+      const curXY = toXY(currentPos.lat, currentPos.lon);
+      const startXY = toXY(state.points[0].lat, state.points[0].lon);
+      ctx.strokeStyle = colBack;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(curXY.x, curXY.y); ctx.lineTo(startXY.x, startXY.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Draw Waypoints
+    state.waypoints.forEach(wp => {
+      const pt = toXY(wp.lat, wp.lon);
+      ctx.fillStyle = colAccent;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = colText;
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(wp.type, pt.x + 9, pt.y + 4);
+    });
+
+    // Draw Current Position & Heading Cone
+    if (currentPos) {
+      const cur = toXY(currentPos.lat, currentPos.lon);
+      if (deviceHeading !== null) {
+        const rad = (deviceHeading - 90) * Math.PI / 180;
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.25)';
+        ctx.beginPath();
+        ctx.moveTo(cur.x, cur.y);
+        ctx.arc(cur.x, cur.y, 28, rad - 0.4, rad + 0.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = colAccent;
+      ctx.beginPath(); ctx.arc(cur.x, cur.y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Scale Bar
+    const scaleMeters = Math.round(60 / pxPerMeter);
+    const scaleFeet = Math.round(scaleMeters * 3.28084);
+    ctx.strokeStyle = colText;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(12, h - 34); ctx.lineTo(72, h - 34); ctx.stroke();
+    ctx.fillStyle = colText;
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${scaleFeet} ft`, 12, h - 38);
+
+    drawCompassRose(w, h, colAccent, colText);
+  }
+
+  function drawCompassRose(w, h, colAccent, colText) {
+    const cx = 28, cy = 28, r = 16;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = colText;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = colAccent;
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', 0, -r - 3);
+    if (deviceHeading !== null) {
+      ctx.rotate(deviceHeading * Math.PI / 180);
+      ctx.beginPath();
+      ctx.moveTo(0, -r + 3);
+      ctx.lineTo(4, 4);
+      ctx.lineTo(0, 1);
+      ctx.lineTo(-4, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // --- UI Updates & Event Listeners ---
+  function updateMetrics() {
+    el.statPoints.textContent = state.points.length;
+    el.statDist.textContent = `${totalDistanceMiles(state.points).toFixed(2)} mi`;
+  }
+
+  function renderLists() {
+    el.wpCount.textContent = state.waypoints.length;
+    el.wpList.innerHTML = state.waypoints.length === 0
+      ? '<div class="item-meta">No waypoints marked yet.</div>'
+      : state.waypoints.map(w => `
+        <div class="list-item">
+          <div>
+            <strong>${w.type}</strong> ${w.note ? `— ${w.note}` : ''}
+            <div class="item-meta">${w.lat.toFixed(5)}, ${w.lon.toFixed(5)} • ${w.time}</div>
+          </div>
+          <div>
+            <button class="mini-btn" onclick="window.open('https://maps.google.com/?q=${w.lat},${w.lon}','_blank')">Map</button>
+            <button class="mini-btn" onclick="deleteWp(${w.id})">✕</button>
+          </div>
+        </div>
+      `).join('');
+
+    el.trackCount.textContent = state.savedTracks.length;
+    el.trackList.innerHTML = state.savedTracks.length === 0
+      ? '<div class="item-meta">No saved tracks yet.</div>'
+      : state.savedTracks.map(t => `
+        <div class="list-item">
+          <div>
+            <strong>${t.name}</strong> (${t.distanceMi} mi)
+            <div class="item-meta">${t.date} • ${t.points.length} pts</div>
+          </div>
+          <div>
+            <button class="mini-btn" onclick="loadTrack(${t.id})">Load</button>
+            <button class="mini-btn" onclick="deleteTrack(${t.id})">✕</button>
+          </div>
+        </div>
+      `).join('');
+  }
+
+  window.deleteWp = id => {
+    state.waypoints = state.waypoints.filter(w => w.id !== id);
+    saveState(); renderLists(); drawPlot();
+  };
+
+  window.loadTrack = id => {
+    const trk = state.savedTracks.find(t => t.id === id);
+    if (!trk) return;
+    state.points = [...trk.points];
+    state.waypoints = [...(trk.waypoints || [])];
+    panOffset = { x: 0, y: 0 };
+    updateMetrics(); renderLists(); drawPlot();
+    setStatus(`Loaded saved track: ${trk.name}`);
+  };
+
+  window.deleteTrack = id => {
+    state.savedTracks = state.savedTracks.filter(t => t.id !== id);
+    saveState(); renderLists();
+  };
+
+  // Waypoint chips
+  document.querySelectorAll('.wp-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.wp-chip').forEach(c => c.classList.remove('selected'));
+      chip.classList.add('selected');
+      selectedWpType = chip.dataset.type;
+    });
+  });
+
+  // Buttons
+  el.btnStart.addEventListener('click', startTracking);
+  el.btnStop.addEventListener('click', stopTracking);
+  el.btnMark.addEventListener('click', markWaypoint);
+  el.btnSaveTrack.addEventListener('click', saveCurrentTrack);
+  el.btnClear.addEventListener('click', clearCurrent);
+  document.getElementById('btnExportGPX').addEventListener('click', exportGPX);
+  document.getElementById('btnExportGeoJSON').addEventListener('click', exportGeoJSON);
+
+  el.btnBacktrack.addEventListener('click', () => {
+    backtrackActive = !backtrackActive;
+    el.btnBacktrack.textContent = `Backtrack: ${backtrackActive ? 'ON' : 'OFF'}`;
+    el.btnBacktrack.classList.toggle('active-toggle', backtrackActive);
+    drawPlot();
+  });
+
+  el.btnOpenMaps.addEventListener('click', () => {
+    const target = currentPos || state.points[state.points.length - 1];
+    if (!target) {
+      setStatus('No GPS coordinates available yet.', 'warn');
+      return;
+    }
+    window.open(`https://maps.google.com/?q=${target.lat},${target.lon}`, '_blank');
+  });
+
+  document.getElementById('btnRedLight').addEventListener('click', () => {
+    document.body.classList.toggle('red-light');
+    drawPlot();
+  });
+
+  document.getElementById('btnZoomIn').addEventListener('click', () => { zoom = Math.min(zoom * 1.4, 20); drawPlot(); });
+  document.getElementById('btnZoomOut').addEventListener('click', () => { zoom = Math.max(zoom / 1.4, 0.1); drawPlot(); });
+  document.getElementById('btnRecenter').addEventListener('click', () => { panOffset = { x: 0, y: 0 }; drawPlot(); });
+
+  // Canvas Pan Gestures
+  el.canvas.addEventListener('pointerdown', e => {
+    isDragging = true;
+    dragStart = { x: e.clientX - panOffset.x, y: e.clientY - panOffset.y };
+  });
+  window.addEventListener('pointermove', e => {
+    if (!isDragging) return;
+    panOffset = { x: e.clientX - dragStart.x, y: e.clientY - dragStart.y };
+    drawPlot();
+  });
+  window.addEventListener('pointerup', () => { isDragging = false; });
+
+  window.addEventListener('resize', resizeCanvas);
+
+  // Init
+  loadState();
+  updateMetrics();
+  renderLists();
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>
